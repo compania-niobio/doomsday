@@ -479,8 +479,9 @@ const fontFaces = `
 			<div class="saga-card" data-saga-card>
 				<!-- Fundo: pôster do filme ativo, bem escuro, em crossfade -->
 				<div class="saga-bg" aria-hidden="true">
+					<!-- Fundo desfocado: no celular basta o pôster de 600 px (o de 1200 px pesava sem ganho visível) -->
 					{films.map((f) => (
-						<img src={f.img.l} alt="" loading="lazy" decoding="async" data-film-bg />
+						<img src={f.img.l} srcset={`${f.img.m} 600w, ${f.img.l} 1200w`} sizes="(max-width: 900px) 200px, 100vw" alt="" loading="lazy" decoding="async" data-film-bg />
 					))}
 				</div>
 				<div class="saga-shade" aria-hidden="true"></div>
@@ -1812,10 +1813,14 @@ const fontFaces = `
 		bottom: 0;
 	}
 
+	/* Centralizado no nó pelo layout (left = −metade da largura), não por translate em %:
+	   no Safari do iPhone o % era resolvido antes do palco ter tamanho (cqh) e o pôster
+	   ficava deslocado para a direita na primeira entrada na linha do tempo */
 	.sg-card {
+		--cw: 19cqh;
 		position: absolute;
-		left: 0;
-		width: 19cqh;
+		left: calc(var(--cw) * -0.5);
+		width: var(--cw);
 		padding: 0;
 		border: 0;
 		background: none;
@@ -1823,7 +1828,6 @@ const fontFaces = `
 		font: inherit;
 		text-align: left;
 		cursor: pointer;
-		translate: -50% 0;
 		perspective: 1200px;
 		transform: scale(0.8);
 		filter: grayscale(0.9) brightness(0.6);
@@ -2174,7 +2178,7 @@ const fontFaces = `
 
 		/* Pôster: maior, mas sempre dentro da metade do palco (alterna acima/abaixo do fio) */
 		.sg-card {
-			width: min(28cqh, 42cqw);
+			--cw: min(28cqh, 42cqw);
 		}
 
 		.sg-film--up .sg-card {
@@ -3437,6 +3441,102 @@ const fontFaces = `
 
 	}
 
+	/* =========================================================
+	   CELULAR / TOQUE — mesmos efeitos, versão leve
+	   Filtros (blur, drop-shadow, backdrop-filter) em SVGs largos e máscaras recalculadas a cada
+	   quadro obrigam o navegador a repintar o cartão inteiro: é o que travava a chegada na linha do tempo.
+	   ========================================================= */
+	@media (max-width: 900px), (pointer: coarse) {
+		/* Vidro sem backdrop-filter: fundo mais denso garante a leitura */
+		.saga-copy {
+			-webkit-backdrop-filter: none;
+			backdrop-filter: none;
+			background: rgba(9, 9, 11, 0.74);
+		}
+
+		/* Brilho do fio sem desfoque: traço largo e translúcido no lugar do blur */
+		.sg-glow {
+			filter: none;
+		}
+
+		.sg-glow path {
+			stroke-width: 12;
+			opacity: 0.2;
+		}
+
+		.sg-lines,
+		.sg-branches,
+		.sg-charge,
+		.sg-bounds-glow {
+			filter: none;
+		}
+
+		.sg-bounds-glow {
+			animation: none;
+			opacity: 0.6;
+		}
+
+		/* Faíscas correndo pelo fio: repintavam o SVG inteiro (milhares de px de largura) a cada quadro */
+		.sg-pulse {
+			display: none;
+		}
+
+		/* Fundo do filme: o pôster já está quase apagado; desfoque menor custa bem menos */
+		.saga-bg img {
+			filter: blur(6px) brightness(0.32) saturate(0.6);
+		}
+
+		/* Emendas entre dobras: no lugar da máscara (repinta tudo a cada quadro), um degradê por cima
+		   que só muda de opacidade (compositor). Mesmo desenho: a borda se dissolve no fundo. */
+		.saga.is-entering .saga-card,
+		.saga.is-leaving .saga-card,
+		.doom.is-entering .doom-card,
+		.doom.is-leaving .doom-card {
+			-webkit-mask-image: none;
+			mask-image: none;
+		}
+
+		.saga-card::before,
+		.saga-card::after,
+		.doom-card::before,
+		.doom-card::after {
+			content: '';
+			position: absolute;
+			left: 0;
+			right: 0;
+			z-index: 20;
+			height: 280px;
+			pointer-events: none;
+			opacity: 0;
+			will-change: opacity;
+		}
+
+		.saga-card::before,
+		.doom-card::before {
+			top: 0;
+			background: linear-gradient(to bottom, var(--obsidian) 0%, rgba(9, 9, 11, 0.6) 45%, transparent 100%);
+		}
+
+		.saga-card::after,
+		.doom-card::after {
+			bottom: 0;
+			background: linear-gradient(to top, var(--obsidian) 0%, rgba(9, 9, 11, 0.6) 45%, transparent 100%);
+		}
+
+		.saga.is-entering .saga-card::before,
+		.doom.is-entering .doom-card::before {
+			opacity: calc(1 - var(--enter, 1));
+		}
+
+		.saga.is-leaving .saga-card::after {
+			opacity: var(--leave, 0);
+		}
+
+		.doom.is-leaving .doom-card::after {
+			opacity: var(--leave, 0);
+		}
+	}
+
 	@media (prefers-reduced-motion: reduce) {
 		*,
 		*::before,
@@ -3470,7 +3570,9 @@ const fontFaces = `
 
 <script>
 	const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-	const story = document.querySelector<HTMLElement>('[data-story]');
+	// Celular / toque: mesmos efeitos em versão leve (menos pixels, sem filtros SVG por quadro)
+	const lite = window.matchMedia('(max-width: 900px), (pointer: coarse)').matches;
+	const story =document.querySelector<HTMLElement>('[data-story]');
 	const hero = document.querySelector<HTMLElement>('[data-hero]');
 	const track = document.querySelector<HTMLElement>('[data-acts]');
 	// Rolos na ordem do DOM: Inicio → Intro → Segunda → Quarta → Final-V2
@@ -3510,7 +3612,9 @@ const fontFaces = `
 			// iOS/Safari só pinta quadros de um vídeo que já foi "tocado" uma vez
 			v.play().then(() => v.pause()).catch(() => {});
 		};
-		videos.forEach((v) => warm(v));
+		// No celular só os dois primeiros: os demais são aquecidos à frente da rolagem (scrub),
+		// sem cinco decodificadores disputando a rede e a CPU na abertura
+		(lite ? videos.slice(0, 2) : videos).forEach((v) => warm(v));
 
 		// 2 · Atos: revelação ao entrar com o efeito MIST do design system
 		const items = [...track.querySelectorAll<HTMLElement>('[data-act]')];
@@ -3617,8 +3721,10 @@ const fontFaces = `
 
 			let active = 0;
 			let nearest = Infinity;
+			// Lê todas as posições antes de escrever (sem layout forçado a cada ato)
+			const rects = items.map((el) => el.getBoundingClientRect());
 			items.forEach((el, i) => {
-				const r = el.getBoundingClientRect();
+				const r = rects[i];
 				const p = (r.top + r.height / 2 - vh / 2) / vh;
 				const d = Math.abs(p);
 				if (!reduce) {
@@ -3637,9 +3743,11 @@ const fontFaces = `
 			hero.classList.toggle('is-past-intro', intro > 0.5);
 		};
 
+		// A história só é recalculada enquanto aparece na tela (na linha do tempo ela já está coberta)
+		let storyVisible = true;
 		let pending = false;
 		const schedule = () => {
-			if (pending) return;
+			if (pending || !storyVisible) return;
 			pending = true;
 			requestAnimationFrame(() => {
 				update();
@@ -3663,6 +3771,7 @@ const fontFaces = `
 			let visible = false;
 			let raf = 0;
 			let lastMove = -1e9;
+			let lastTick = -1e9;
 			const mouse = { x: 0, y: 0 };
 			// a = cabeça da fenda, b = cauda (atrasada): juntas formam uma bolha que estica ao mover
 			const a = { x: -999, y: -999 };
@@ -3744,6 +3853,12 @@ const fontFaces = `
 			const tick = (now: number) => {
 				raf = 0;
 				if (!visible) return;
+				// Celular: a fenda vagueia a ~30 qps (desenhar o vídeo no canvas é caro)
+				if (lite && now - lastTick < 32) {
+					raf = requestAnimationFrame(tick);
+					return;
+				}
+				lastTick = now;
 				const box = rift.getBoundingClientRect();
 				fit();
 				const intro = parseFloat(story.style.getPropertyValue('--intro')) || 0;
@@ -3864,11 +3979,21 @@ const fontFaces = `
 			// entra no ponto certo do rolo, sem "arrastar" a partir do último quadro visto
 			if (v.duration) shown = lp * (v.duration - 0.05);
 		};
+		let scrubRaf = 0;
+		let lpShown = '';
 		const scrub = () => {
+			scrubRaf = 0;
+			// Fora da tela (coberta pela linha do tempo ou além): o loop dorme até a história voltar
+			if (!storyVisible) return;
 			// garantia: rolos já aquecidos na abertura são ignorados (warm é idempotente)
 			for (let i = 0; i <= Math.min(videos.length - 1, scene + (lp > 0.4 ? 2 : 1)); i++) warm(videos[i]);
 			if (onAir !== scene) cutTo(scene);
-			hero.style.setProperty('--lp', (onAir === scene ? lp : onAir < scene ? 1 : 0).toFixed(4));
+			const lpText = (onAir === scene ? lp : onAir < scene ? 1 : 0).toFixed(4);
+			// só grava quando muda: cada escrita invalida o estilo do palco inteiro
+			if (lpText !== lpShown) {
+				lpShown = lpText;
+				hero.style.setProperty('--lp', lpText);
+			}
 
 			const v = videos[onAir];
 			const dur = v.duration;
@@ -3881,9 +4006,16 @@ const fontFaces = `
 					v.currentTime = shown;
 				}
 			}
-			requestAnimationFrame(scrub);
+			scrubRaf = requestAnimationFrame(scrub);
 		};
-		requestAnimationFrame(scrub);
+		scrubRaf = requestAnimationFrame(scrub);
+		new IntersectionObserver(([entry]) => {
+			storyVisible = entry.isIntersecting;
+			if (storyVisible) {
+				schedule();
+				if (!scrubRaf) scrubRaf = requestAnimationFrame(scrub);
+			}
+		}).observe(story);
 
 		// 5 · Transição para a linha do tempo — Particle Scroll (port do Canvas UI para WebGL2 puro)
 		//     A linha do tempo sobe por cima do palco fixo; na emenda entre as duas dobras, o quadro do
@@ -3894,7 +4026,7 @@ const fontFaces = `
 		const media = hero.querySelector<HTMLElement>('.hero-media');
 		const sagaEl = document.querySelector<HTMLElement>('[data-saga]');
 		const DUST = {
-			density: 2, // espaçamento dos grãos (px CSS)
+			density: lite ? 3 : 2, // espaçamento dos grãos (px CSS); no celular ~55% menos grãos
 			size: 1.25, // tamanho do grão disperso
 			spread: 220, // distância máxima da dispersão
 			gravity: -0.35, // negativo: a poeira sobe e se dissipa
@@ -3915,12 +4047,19 @@ const fontFaces = `
 			return sagaEl ? clamp(1 - sagaEl.getBoundingClientRect().top / vh, 0, 1) : 0;
 		};
 		// Emenda sem divisão: --dust no palco; --enter (chega a 1 quando o cartão fixa no topo) na linha do tempo
+		let seamKey = '';
 		const syncSeam = () => {
-			hero.style.setProperty('--dust', dustTarget().toFixed(4));
-			if (!sagaEl) return;
+			// lê tudo antes de escrever e só escreve quando muda (evita recálculo de estilo a cada quadro)
+			const dustText = dustTarget().toFixed(4);
 			const vh = window.innerHeight;
-			const enter = clamp(1 - Math.max(0, sagaEl.getBoundingClientRect().top - 20) / Math.max(1, vh - 20), 0, 1);
-			sagaEl.style.setProperty('--enter', enter.toFixed(4));
+			const enter = sagaEl ? clamp(1 - Math.max(0, sagaEl.getBoundingClientRect().top - 20) / Math.max(1, vh - 20), 0, 1) : 0;
+			const enterText = enter.toFixed(4);
+			const key = `${dustText}|${enterText}`;
+			if (key === seamKey) return;
+			seamKey = key;
+			hero.style.setProperty('--dust', dustText);
+			if (!sagaEl) return;
+			sagaEl.style.setProperty('--enter', enterText);
 			sagaEl.classList.toggle('is-entering', enter > 0 && enter < 1);
 		};
 
@@ -3932,7 +4071,14 @@ const fontFaces = `
 		if (!gl) {
 			// Sem WebGL2 / movimento reduzido: o vídeo apenas esmaece
 			hero.classList.add('dust-fallback');
-			const fadeOut = syncSeam;
+			let fadeRaf = 0;
+			const fadeOut = () => {
+				if (fadeRaf) return;
+				fadeRaf = requestAnimationFrame(() => {
+					fadeRaf = 0;
+					syncSeam();
+				});
+			};
 			window.addEventListener('scroll', fadeOut, { passive: true });
 			fadeOut();
 		} else if (dust && card && media) {
@@ -4083,7 +4229,8 @@ const fontFaces = `
 
 			let dpr = 1;
 			const fit = () => {
-				dpr = Math.min(window.devicePixelRatio || 1, 2);
+				// Celular: tela de DPR 3 renderizada em 1.25 (a areia é granulada; não precisa de nitidez retina)
+				dpr = Math.min(window.devicePixelRatio || 1, lite ? 1.25 : 2);
 				const w = Math.max(1, Math.round(card.clientWidth * dpr));
 				const h = Math.max(1, Math.round(card.clientHeight * dpr));
 				if (dust.width !== w || dust.height !== h) {
@@ -4107,6 +4254,8 @@ const fontFaces = `
 				return [1 / dw, 1 / dh, -ox / dw, -oy / dh] as const;
 			};
 
+			let texVideo: HTMLVideoElement | null = null;
+			let texTime = -1;
 			let ss = NaN; // emenda amortecida (px do cartão)
 			let time = 0;
 			let last = 0;
@@ -4126,7 +4275,11 @@ const fontFaces = `
 				const density = Math.max(DUST.density, Math.sqrt((w * h) / 800000));
 				const { band, line } = lineFor(seam, h);
 				const v = videos[onAir];
-				if (v.readyState >= 2) {
+				// Na emenda o rolo está parado no último quadro: só reenvia a textura quando o quadro muda
+				// (texImage2D de vídeo a cada frame é a parte mais cara da transição no celular)
+				if (v.readyState >= 2 && (v !== texVideo || v.currentTime !== texTime)) {
+					texVideo = v;
+					texTime = v.currentTime;
 					gl.bindTexture(gl.TEXTURE_2D, tex);
 					gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, v);
 				}
@@ -4182,9 +4335,9 @@ const fontFaces = `
 				const dt = Math.min((now - last) / 1000, 1 / 30);
 				last = now;
 				time += dt;
-				syncSeam();
 				const h = Math.max(card.clientHeight, 1);
 				const target = seamTarget();
+				syncSeam();
 				if (!Number.isFinite(ss) || Math.abs(target - ss) > h * 3) ss = target;
 				ss += (target - ss) * (1 - Math.exp(-dt / DUST.smoothing));
 				if (Math.abs(target - ss) < 0.5) ss = target;
@@ -4310,7 +4463,50 @@ const fontFaces = `
 		const RAMP_FROM_TOP = ramp(0, 0, 0, 1);
 		let mistCount = 0;
 
+		// Celular: a névoa vira um "sopro" do fio (opacidade + deslocamento, só no compositor).
+		// O filtro SVG (feTurbulence + desfoque recalculados a cada quadro) é o que travava a troca de filme.
+		const createLiteMist = (target: HTMLElement) => {
+			let p = 0;
+			let raf = 0;
+			let settle: (() => void) | null = null;
+			target.style.willChange = 'opacity, transform';
+			const render = () => {
+				target.dataset.mist = p >= 1 ? 'shown' : p <= 0 ? 'hidden' : 'forming';
+				target.style.opacity = p >= 1 ? '' : p.toFixed(3);
+				const drift = (1 - p) ** 2;
+				target.style.transform = p >= 1 ? '' : `translate3d(0, ${(-14 * drift).toFixed(1)}px, 0)`;
+			};
+			const run = (to: 0 | 1, ms: number, delay = 0) =>
+				new Promise<void>((resolve) => {
+					cancelAnimationFrame(raf);
+					settle?.();
+					settle = resolve;
+					const from = p;
+					const span = ms * 0.7 * Math.abs(to - from);
+					const t0 = performance.now() + delay;
+					const step = (now: number) => {
+						const k = span <= 0 ? 1 : clamp01((now - t0) / span);
+						const e = to === 1 ? 1 - (1 - k) ** 3 : k * k;
+						p = from + (to - from) * e;
+						render();
+						if (k < 1) raf = requestAnimationFrame(step);
+						else {
+							settle = null;
+							resolve();
+						}
+					};
+					raf = requestAnimationFrame(step);
+				});
+			const hide = () => {
+				cancelAnimationFrame(raf);
+				p = 0;
+				render();
+			};
+			return { run, hide };
+		};
+
 		const createMist = (target: HTMLElement) => {
+			if (lite) return createLiteMist(target);
 			const el = (name: string, attrs: Record<string, string | number>, parent: Element) => {
 				const node = document.createElementNS(SVG_NS, name);
 				Object.entries(attrs).forEach(([k, v]) => node.setAttribute(k, String(v)));
@@ -4452,13 +4648,21 @@ const fontFaces = `
 		let syncAuto: (pinned: boolean) => void = () => {};
 		// Ligado mais abaixo: no último filme (Doomsday), segue sozinho para o trailer
 		let syncLast: (pinned: boolean) => void = () => {};
-		const progressOf = () => {
-			const r = saga.getBoundingClientRect();
-			return clamp01(-r.top / (r.height - window.innerHeight));
-		};
+		let primed = false;
 		const frame = () => {
-			const p = progressOf();
-			saga.style.setProperty('--k', p.toFixed(4));
+			// Leituras primeiro (retângulo da seção e tamanho do palco), escritas depois: sem layout forçado
+			const sr = saga.getBoundingClientRect();
+			const vh = window.innerHeight;
+			// Longe da tela (ainda na história ou já no trailer): nada a mover no fio
+			if (primed && (sr.top > vh * 1.5 || sr.bottom < -vh)) {
+				syncAuto(false);
+				syncLast(false);
+				return;
+			}
+			primed = true;
+			const p = clamp01(-sr.top / (sr.height - vh));
+			const stageH = stage?.clientHeight ?? 0;
+			const stageW = stage?.clientWidth ?? 0;
 
 			const u = p * total - 0.5;
 			let cam: number;
@@ -4480,12 +4684,12 @@ const fontFaces = `
 			}
 			go(Math.min(total - 1, Math.max(0, Math.round(u))));
 
-			if (stage && track) {
-				const s = stage.clientHeight / 1000;
-				const focus = stage.clientWidth * (mobile.matches ? 0.5 : 0.62);
+			if (stage && track && stageH) {
+				const s = stageH / 1000;
+				const focus = stageW * (mobile.matches ? 0.5 : 0.62);
 				track.style.setProperty('--tx', `${(focus - cam * s).toFixed(1)}px`);
 				viewL = cam - focus / s;
-				viewR = cam + (stage.clientWidth - focus) / s;
+				viewR = cam + (stageW - focus) / s;
 			}
 
 			// Variantes: crescem à frente da câmera, são podadas depois que ela passa
@@ -4511,8 +4715,7 @@ const fontFaces = `
 			if (tHud) tHud.textContent = year.toFixed(1);
 			if (prunedHud) prunedHud.textContent = String(pruned).padStart(3, '0');
 
-			const r = saga.getBoundingClientRect();
-			const pinned = r.top <= 1 && r.bottom >= window.innerHeight - 1;
+			const pinned = sr.top <= 1 && sr.bottom >= vh - 1;
 			syncAuto(pinned);
 			syncLast(pinned);
 		};
@@ -4550,18 +4753,44 @@ const fontFaces = `
 		const chargeTrail = chargeSvg?.querySelector<SVGPathElement>('.sg-charge-trail') ?? null;
 		const chargeHead = chargeSvg?.querySelector<SVGCircleElement>('.sg-charge-head') ?? null;
 		let trailLen = 0;
-		// Comprimento do fio no ponto x (o fio é desenhado da esquerda para a direita): busca binária
+		// Tabela x → comprimento do fio, amostrada uma única vez (o fio é desenhado da esquerda para a direita).
+		// Antes eram 44 getPointAtLength por quadro (busca binária), caro demais no celular.
+		const LUT_N = 512;
+		let lutX: Float32Array | null = null;
+		const lutY = new Float32Array(LUT_N + 1);
+		const buildLut = () => {
+			if (!chargeTrail) return;
+			trailLen = chargeTrail.getTotalLength();
+			lutX = new Float32Array(LUT_N + 1);
+			for (let k = 0; k <= LUT_N; k++) {
+				const pt = chargeTrail.getPointAtLength((k / LUT_N) * trailLen);
+				lutX[k] = pt.x;
+				lutY[k] = pt.y;
+			}
+		};
 		const lenAtX = (x: number) => {
 			if (!chargeTrail) return 0;
-			if (!trailLen) trailLen = chargeTrail.getTotalLength();
+			if (!lutX) buildLut();
+			const xs = lutX!;
+			if (x <= xs[0]) return 0;
+			if (x >= xs[LUT_N]) return trailLen;
 			let lo = 0;
-			let hi = trailLen;
-			for (let k = 0; k < 22; k++) {
-				const mid = (lo + hi) / 2;
-				if (chargeTrail.getPointAtLength(mid).x < x) lo = mid;
+			let hi = LUT_N;
+			while (hi - lo > 1) {
+				const mid = (lo + hi) >> 1;
+				if (xs[mid] < x) lo = mid;
 				else hi = mid;
 			}
-			return (lo + hi) / 2;
+			const f = (x - xs[lo]) / Math.max(1e-6, xs[hi] - xs[lo]);
+			return ((lo + f) / LUT_N) * trailLen;
+		};
+		// Ponto no comprimento L, interpolado da mesma tabela
+		const pointAt = (L: number) => {
+			const xs = lutX!;
+			const u = clamp01(L / Math.max(1e-6, trailLen)) * LUT_N;
+			const i = Math.min(LUT_N - 1, Math.floor(u));
+			const f = u - i;
+			return { x: xs[i] + (xs[i + 1] - xs[i]) * f, y: lutY[i] + (lutY[i + 1] - lutY[i]) * f };
 		};
 		let chargeRaf = 0;
 		let chargeStart = 0;
@@ -4573,7 +4802,7 @@ const fontFaces = `
 			const a = lenAtX(viewL);
 			const L = a + (lenAtX(viewR) - a) * t;
 			chargeTrail.style.strokeDasharray = `0 ${a.toFixed(1)} ${(L - a).toFixed(1)} ${trailLen.toFixed(1)}`;
-			const pt = chargeTrail.getPointAtLength(L);
+			const pt = pointAt(L);
 			chargeHead.setAttribute('cx', pt.x.toFixed(1));
 			chargeHead.setAttribute('cy', pt.y.toFixed(1));
 		};
@@ -4728,6 +4957,9 @@ const fontFaces = `
 		}
 
 		frame();
+		// O palco muda de tamanho na primeira entrada (barra do Safari recolhe, svh/cqh se resolvem):
+		// recalcula a câmera na hora, para o nó e o pôster ativos ficarem no lugar sem esperar rolagem
+		if (stage && 'ResizeObserver' in window) new ResizeObserver(() => schedule()).observe(stage);
 	}
 	// 7 · Terceira dobra — A Convergência (fios → singularidade → fenda → trailer)
 	const doom = document.querySelector<HTMLElement>('[data-doom]');
@@ -4755,8 +4987,15 @@ const fontFaces = `
 			thumb.addEventListener('load', () => thumb.naturalWidth <= 120 && fallback());
 		}
 
+		let parked = false;
 		const frame = () => {
 			const r = doom.getBoundingClientRect();
+			// Longe da tela: grava o estado de repouso uma vez e depois não faz mais nada
+			const far = r.top > window.innerHeight * 1.5 || r.bottom < -window.innerHeight;
+			if (far && parked && !playing) return;
+			parked = far;
+			const W = screen?.offsetWidth ?? 0;
+			const H = screen?.offsetHeight ?? 0;
 			const p = reduce ? 1 : clamp01(-r.top / (r.height - window.innerHeight));
 
 			// Emenda sem dobra com a linha do tempo: chega a 1 quando o cartão do trailer fixa no topo
@@ -4786,8 +5025,6 @@ const fontFaces = `
 
 			// A fenda: primeiro uma linha horizontal de luz, depois abre na vertical
 			if (screen && rift) {
-				const W = screen.offsetWidth;
-				const H = screen.offsetHeight;
 				const sw = ease(clamp01(o / 0.45));
 				const sh = ease(clamp01((o - 0.3) / 0.7));
 				const w = 10 + (W - 10) * sw;
